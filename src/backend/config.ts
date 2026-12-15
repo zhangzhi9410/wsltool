@@ -145,14 +145,15 @@ export function parse(text: string, scope: ConfigScope = 'global') {
     const key = byName.get(
       `${section}.${line.slice(0, equals).trim().toLowerCase()}`,
     );
+    // Unmanaged keys are never parsed: an unfinished escape in a foreign
+    // line must not block reading or saving the managed settings.
+    if (!key) continue;
     const rest = line.slice(equals + 1).replace(/^[ \t]+/, '');
     const start = line.length - rest.length;
     const freeText =
-      !key ||
       fields[key].kind === 'path' ||
       ['boot.command', 'kernelCommandLine'].includes(key);
     const parsed = readValue(rest, !freeText);
-    if (!key) continue;
     if (
       key === 'boot.command' &&
       (parsed.quoted || /[\r\n]/.test(parsed.value))

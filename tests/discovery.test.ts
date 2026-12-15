@@ -5,6 +5,7 @@ import { runWsl, wslDecoder, wslPath } from '../src/backend/process';
 import {
   diagnostics,
   isEmptyList,
+  localDirectory,
   localPath,
   parseDistros,
   parseOnline,
@@ -153,4 +154,13 @@ test('只接受本机盘路径，拒绝 WSL 共享、设备路径、映射盘和
   ]) {
     assert.equal(localPath(path, drives), undefined, path);
   }
+});
+
+test('不存在的目录被视为不可用路径，而不是抛出系统错误', async () => {
+  assert.equal(
+    await localDirectory('C:\\definitely-not-an-existing-wsltool-dir', [
+      'C:\\',
+    ]),
+    undefined,
+  );
 });

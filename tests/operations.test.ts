@@ -444,3 +444,20 @@ test('任务互斥执行，失败时返回原因并清除进度', async () => {
   assert.equal(instance.activity, null);
   assert.deepEqual(progress, ['导入发行版 · Clone', undefined]);
 });
+
+test('进度通知失败不会留下永久锁定的活动状态', async () => {
+  let shouldThrow = true;
+  const instance = new Service(
+    () => {
+      if (shouldThrow) {
+        shouldThrow = false;
+        throw new Error('窗口已关闭');
+      }
+    },
+    async () => '',
+    async () => ({ code: 0, stdout: '', stderr: '' }),
+  );
+  await instance.execute({ kind: 'update' });
+  assert.equal(instance.activity, null);
+  await instance.execute({ kind: 'update' });
+});

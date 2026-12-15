@@ -275,6 +275,7 @@ export function Distros() {
                 <button
                   key={k}
                   className={filter === k ? 'active' : ''}
+                  aria-pressed={filter === k}
                   onClick={() => setFilter(k)}
                 >
                   {label}

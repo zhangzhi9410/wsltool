@@ -1,0 +1,134 @@
+.wc-tabs {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 16px;
+  margin-bottom: 19px;
+}
+.wc-session {
+  margin-top: 24px;
+}
+.wc-disconnected pre {
+  margin-top: 12px;
+}
+.wc-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto;
+  gap: 16px;
+  min-height: 72px;
+  border-top: 1px solid var(--line);
+  padding: 9px 13px;
+}
+.wc-heading {
+  padding: 10px 19px;
+  background: var(--sub);
+  font-size: 12px;
+  color: var(--muted);
+}
+.wc-row .wc-object {
+  text-align: left;
+  justify-content: flex-start;
+  gap: 12px;
+  height: 50px;
+  padding: 0 6px;
+}
+.wc-object svg {
+  color: var(--accent);
+  width: 21px;
+  height: 21px;
+}
+.wc-object small,
+.wc-meta small {
+  display: block;
+  margin-top: 3px;
+}
+.wc-meta {
+  min-width: 0;
+  font-size: 13px;
+}
+.wc-actions {
+  gap: 2px;
+}
+.wc-actions .ico {
+  width: 30px;
+}
+.wc-actions .small {
+  margin-right: 4px;
+}
+.wc-tools {
+  flex-wrap: wrap;
+}
+.wc-config-controls {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  z-index: 2;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+}
+.wc-config-controls button {
+  flex-shrink: 0;
+}
+.wc-config-controls code {
+  color: var(--muted);
+}
+.wc-settings .config-value select {
+  max-width: 100%;
+}
+dialog.wide {
+  width: 630px;
+}
+.wc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.wc-port input {
+  flex: 1;
+}
+.wc-advanced summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 13px;
+}
+.wc-advanced .wc-grid {
+  margin: 12px 0 6px;
+}
+.wc-advanced textarea {
+  font:
+    13px/1.5 Consolas,
+    monospace;
+  resize: vertical;
+  border: 1px solid var(--border);
+  padding: 9px;
+  min-height: 78px;
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 6px;
+}
+.wc-output {
+  max-height: 55vh;
+  overflow: auto;
+}
+.wc-settings-warning {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+@media (max-width: 1060px) {
+  .wc-row {
+    gap: 10px;
+    padding: 8px;
+  }
+  .wc-actions .ico {
+    width: 27px;
+  }
+  .wc-tools .search {
+    width: 185px;
+  }
+  .wc-tabs .tabs button {
+    padding: 0 11px;
+  }
+}

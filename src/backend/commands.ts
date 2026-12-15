@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { supportsWsl1, type Action, type Snapshot } from '../shared';
+import { taskSchema } from '../wslc';
 
 const distro = z
   .string()
@@ -24,8 +25,18 @@ export const format = z.enum(['tar', 'tar.gz', 'tar.xz', 'vhdx']);
 export const picker = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('folder') }),
   z.object({ kind: z.literal('archive') }),
+  z.object({ kind: z.literal('disk') }),
   z.object({ kind: z.literal('output'), name: distro, format }),
 ]);
+const diskPath = z
+  .string()
+  .min(1)
+  .max(32767)
+  .refine(
+    (v) =>
+      /^\\\\\.\\[A-Za-z0-9_.-]+$/.test(v) ||
+      /^[A-Za-z]:\\[^\p{Cc}:*?"<>|/]+$/u.test(v),
+  );
 const action = z.discriminatedUnion('kind', [
   z.object({
     kind: z.enum([
@@ -64,6 +75,12 @@ const action = z.discriminatedUnion('kind', [
     alias: newName.optional(),
     web: z.boolean(),
     folder: file.optional(),
+    version: version.optional(),
+    vhdSize: z
+      .string()
+      .regex(/^[1-9]\d{0,8}(?:GB|MB|TB)$/i)
+      .optional(),
+    fixedVhd: z.boolean().optional(),
   }),
   z.object({
     kind: z.literal('import'),
@@ -94,6 +111,34 @@ const action = z.discriminatedUnion('kind', [
     revision: z.string().min(1),
     rootConfirmed: z.boolean(),
   }),
+  z.strictObject({
+    kind: z.literal('sparse'),
+    name: distro,
+    sparse: z.boolean(),
+  }),
+  z.strictObject({ kind: z.literal('importInPlace'), name: newName, file }),
+  z.strictObject({
+    kind: z.literal('mountDisk'),
+    disk: diskPath,
+    vhd: z.boolean(),
+    bare: z.boolean(),
+    mountName: z
+      .string()
+      .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/)
+      .optional(),
+    type: z
+      .string()
+      .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/)
+      .optional(),
+    options: z
+      .string()
+      .max(1024)
+      .regex(/^[^\p{Cc}]+$/u)
+      .optional(),
+    partition: z.number().int().min(1).max(128).optional(),
+  }),
+  z.strictObject({ kind: z.literal('unmountDisk'), disk: diskPath.optional() }),
+  z.strictObject({ kind: z.literal('wslc'), task: taskSchema }),
 ]);
 
 export function parseAction(raw: unknown): Action {
@@ -102,6 +147,12 @@ export function parseAction(raw: unknown): Action {
     throw new Error('操作参数无效。请检查名称、数值范围及本地磁盘路径。');
   if (r.data.kind === 'unregister' && r.data.confirmation !== r.data.name)
     throw new Error('输入的名称不匹配，已取消注销。');
+  if (
+    r.data.kind === 'wslc' &&
+    r.data.task.op === 'remove' &&
+    r.data.task.target !== r.data.task.confirmation
+  )
+    throw new Error('删除确认不匹配。');
   if (
     (r.data.kind === 'restoreDistro' ||
       (r.data.kind === 'saveDistro' && r.data.changes['boot.command'])) &&
@@ -122,9 +173,19 @@ export type CommandState = Pick<
 >;
 export function argumentsFor(a: Action, s: CommandState): string[] {
   const d = 'name' in a ? s.distros.find((x) => x.name === a.name) : undefined;
-  if ('name' in a && a.kind !== 'install' && a.kind !== 'import' && !d)
+  if (
+    'name' in a &&
+    a.kind !== 'install' &&
+    a.kind !== 'import' &&
+    a.kind !== 'importInPlace' &&
+    !d
+  )
     throw new Error('发行版已不存在，请刷新后重试。');
-  if (a.kind === 'install' || a.kind === 'import') {
+  if (
+    a.kind === 'install' ||
+    a.kind === 'import' ||
+    a.kind === 'importInPlace'
+  ) {
     const name = (a.kind === 'install' && a.alias) || a.name;
     if (s.distros.some((x) => x.name.toLowerCase() === name.toLowerCase()))
       throw new Error('此名称已被使用，请更换发行版名称。');
@@ -140,11 +201,15 @@ export function argumentsFor(a: Action, s: CommandState): string[] {
       'user',
       'export',
       'unregister',
+      'sparse',
     ].includes(a.kind) &&
     d?.state !== 'stopped'
   )
     throw new Error('请先停止此发行版，再执行操作。');
-  if (['compact', 'resize', 'move'].includes(a.kind) && d?.version !== 2)
+  if (
+    ['compact', 'resize', 'move', 'sparse'].includes(a.kind) &&
+    d?.version !== 2
+  )
     throw new Error('此操作仅适用于 WSL 2。');
   const feature = (flag: string) => {
     if (!s.capabilities.includes(flag))
@@ -200,6 +265,26 @@ export function argumentsFor(a: Action, s: CommandState): string[] {
       return ['--manage', a.name, feature('--move'), a.folder];
     case 'resize':
       return ['--manage', a.name, feature('--resize'), `${a.gb}GB`];
+    case 'sparse':
+      return ['--manage', a.name, feature('--set-sparse'), String(a.sparse)];
+    case 'importInPlace':
+      if (!/\.vhdx?$/i.test(a.file))
+        throw new Error('原地注册只支持 VHD 或 VHDX 文件。');
+      return [feature('--import-in-place'), a.name, a.file];
+    case 'mountDisk': {
+      feature('--mount');
+      const args = ['--mount', a.disk];
+      if (a.vhd) args.push('--vhd');
+      if (a.bare) args.push('--bare');
+      if (a.partition !== undefined)
+        args.push('--partition', String(a.partition));
+      if (a.type) args.push('--type', a.type);
+      if (a.options) args.push('--options', a.options);
+      if (a.mountName) args.push('--name', a.mountName);
+      return args;
+    }
+    case 'unmountDisk':
+      return a.disk ? ['--unmount', a.disk] : ['--unmount'];
     case 'install':
       return [
         '--install',
@@ -208,6 +293,9 @@ export function argumentsFor(a: Action, s: CommandState): string[] {
         ...(a.web ? [feature('--web-download')] : []),
         ...(a.alias ? [feature('--name'), a.alias] : []),
         ...(a.folder ? [feature('--location'), a.folder] : []),
+        ...(a.vhdSize ? [feature('--vhd-size'), a.vhdSize] : []),
+        ...(a.fixedVhd ? [feature('--fixed-vhd')] : []),
+        ...(a.version ? ['--version', String(a.version)] : []),
       ];
     case 'export': {
       if (!a.file.toLowerCase().endsWith(`.${a.format}`))
@@ -241,6 +329,7 @@ export function argumentsFor(a: Action, s: CommandState): string[] {
     case 'saveDistro':
     case 'restoreDistro':
     case 'restore':
+    case 'wslc':
       return [];
   }
 }

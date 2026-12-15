@@ -147,7 +147,33 @@ async function run(win) {
     );
   }
   await visible('.statusbar .grow + span');
+  await js("window.desk.copy('WSL Desk smoke')");
   await capture('home');
+  await click('nav button:nth-child(5)');
+  await visible('.storage-note');
+  await visible('.storage-list.disks .storage-card');
+  assert.equal(
+    await js('document.querySelector("h1").textContent'),
+    '磁盘与存储',
+  );
+  await capture('storage');
+  await click('nav button:nth-child(6)');
+  await visible('h1');
+  assert.equal(
+    await js('document.querySelector("h1").textContent'),
+    'WSL 容器',
+  );
+  await visible('.wc-disconnected');
+  await capture('wslc');
+  await click('nav button:nth-child(7)');
+  await visible('.health-list');
+  assert.equal(
+    await js('document.querySelector("h1").textContent'),
+    '诊断中心',
+  );
+  await capture('health');
+  await click('nav button:first-child');
+  await visible('.table, .empty');
   const initial = await js('window.desk.list()');
   if (initial.length) {
     await click('button[aria-label="更多操作"]');
@@ -224,14 +250,14 @@ async function run(win) {
       /memory/,
     );
     await click('dialog .ico');
-    await click('nav button:nth-child(5)');
+    await click('nav button:nth-child(8)');
     await visible('dialog button.danger');
     assert.match(
       await js('document.querySelector("dialog").innerText'),
       /未保存/,
     );
     await click('dialog button.danger');
-  } else await click('nav button:nth-child(5)');
+  } else await click('nav button:nth-child(8)');
   await visible('pre');
   await capture('system');
   await click('.bottom button');
@@ -248,7 +274,7 @@ async function run(win) {
   assert.deepEqual(final, initial);
   simulated = true;
   win.setSize(1190, 790);
-  await click('nav button:nth-child(5)');
+  await click('nav button:nth-child(8)');
   await visible('header button[aria-label="刷新"]');
   await click('header button[aria-label="刷新"]');
   await visible('header button[aria-label="刷新"]:enabled');

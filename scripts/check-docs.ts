@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { fieldsFor } from '../src/config-fields';
 import { drvFields } from '../src/drvfs';
+import { WSLC_FIELDS } from '../src/wslc-fields';
 
 // Deliberately separate from the offline test suite. Only parse markdown table
 // identifiers, never executable content, and fail closed on a layout change.
@@ -44,6 +45,25 @@ async function compare() {
     assert.deepEqual(found.sort(), expected[type].sort());
     console.log(`${type}: ${found.length} 项，配置段与键名一致。`);
   }
+  const containerUrl = url.replace(
+    'wsl-config.md',
+    'wsl-container-settings.md',
+  );
+  const container = await fetch(containerUrl, {
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!container.ok) throw new Error(`MicrosoftDocs: HTTP ${container.status}`);
+  const containerMd = await container.text();
+  const containerKeys = [
+    ...new Set(
+      [...containerMd.matchAll(/^\|\s*`([\w.]+)`\s*\|/gm)].map(
+        (match) => match[1],
+      ),
+    ),
+  ];
+  assert.ok(containerKeys.length, '未识别 WSLC 设置表，需检查原文格式。');
+  assert.deepEqual(Object.keys(WSLC_FIELDS).sort(), containerKeys.sort());
+  console.log(`wslc: ${containerKeys.length} 项，配置键名一致。`);
 }
 void compare().catch((e) => {
   console.error(e);

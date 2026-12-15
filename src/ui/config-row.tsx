@@ -19,6 +19,8 @@ const labels: Record<string, string> = {
   off: '关闭',
   dir: '按目录',
   force: '强制启用',
+  wincred: 'Windows 凭据管理器',
+  file: '加密文件',
 };
 
 function DrvOptions({
@@ -151,11 +153,15 @@ export function ConfigRow({
   const defaultValue = labels[f.defaultValue] || f.defaultValue;
   const drv = id === 'automount.options';
   const path = f.kind === 'path' && f.section !== 'automount';
-  const key = id.includes('.') ? id : `${f.section}.${id}`;
+  const key = id.includes('.') || !f.section ? id : `${f.section}.${id}`;
   const dependencyText = dependency(id, values, version);
   const inputId = `field-${id}`;
   const readPath = async () => {
-    const kind = ['distributionInstallPath', 'crashDumpFolder'].includes(id)
+    const kind = [
+      'distributionInstallPath',
+      'crashDumpFolder',
+      'session.storagePath',
+    ].includes(id)
       ? 'folder'
       : ['swapFile', 'debugConsoleLogFile'].includes(id)
         ? 'newFile'

@@ -274,6 +274,13 @@ test('section scope, duplicates, inline comments, unknown keys and LF without fi
   );
 });
 
+test('未知配置行末尾的反斜杠不会阻断其他设置的读取和保存', () => {
+  const text = '[wsl2]\nunknownValue=old\\\nmemory=1GB\n';
+  const doc = parse(text);
+  assert.deepEqual(doc.values, { memory: '1GB' });
+  assert.equal(doc.apply({ memory: '2GB' }), text.replace('1GB', '2GB'));
+});
+
 test('reject unknown fields, invalid ranges, non-string IPC values and injected syntax before writing', async (t) => {
   const { store, directory } = await fixture(t);
   const { revision } = await store.read();

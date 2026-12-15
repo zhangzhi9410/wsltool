@@ -1,4 +1,12 @@
 import type { ConfigState, ConfigValues } from './config-fields';
+import type {
+  ResourceKind,
+  Resource,
+  WslcStatus,
+  WslcTask,
+  WslcPicker,
+  WslcView,
+} from './wslc';
 
 export type Version = 1 | 2;
 export type Distro = {
@@ -10,6 +18,7 @@ export type Distro = {
   location?: string;
   size?: number;
   uid?: number;
+  sparse?: boolean;
 };
 export type Online = { name: string; label: string };
 export type Snapshot = {
@@ -48,6 +57,11 @@ export const actionLabels = {
   restore: '恢复配置',
   saveDistro: '保存发行版配置',
   restoreDistro: '恢复发行版配置',
+  sparse: '设置稀疏磁盘',
+  importInPlace: '原地注册 VHD',
+  mountDisk: '挂载磁盘',
+  unmountDisk: '卸载磁盘',
+  wslc: 'WSL 容器',
 };
 export type Format = 'tar' | 'tar.gz' | 'tar.xz' | 'vhdx';
 export type Action =
@@ -79,6 +93,9 @@ export type Action =
       folder?: string;
       alias?: string;
       web: boolean;
+      version?: Version;
+      vhdSize?: string;
+      fixedVhd?: boolean;
     }
   | { kind: 'export'; name: string; file: string; format: Format }
   | {
@@ -104,9 +121,23 @@ export type Action =
       revision: string;
       rootConfirmed: boolean;
     }
+  | { kind: 'sparse'; name: string; sparse: boolean }
+  | { kind: 'importInPlace'; name: string; file: string }
+  | {
+      kind: 'mountDisk';
+      disk: string;
+      vhd: boolean;
+      bare: boolean;
+      mountName?: string;
+      type?: string;
+      options?: string;
+      partition?: number;
+    }
+  | { kind: 'unmountDisk'; disk?: string }
+  | { kind: 'wslc'; task: WslcTask }
   | { kind: 'restore'; revision: string };
 export type PickRequest =
-  | { kind: 'folder' | 'archive' }
+  | { kind: 'folder' | 'archive' | 'disk' }
   | { kind: 'output'; name: string; format: Format };
 export type Activity = { label: string; since: number; output: string };
 export type Machine = {
@@ -126,12 +157,31 @@ export type RuntimeInfo = {
   diskFree?: number;
   uptime?: number;
 };
+export type DiskInfo = {
+  id: string;
+  model: string;
+  size: number;
+  interfaceType?: string;
+  partitions?: number;
+};
+export type HealthLevel = 'ok' | 'warn' | 'error' | 'info';
+export type HealthItem = {
+  id: string;
+  level: HealthLevel;
+  title: string;
+  detail: string;
+  hint?: string;
+  page?: 'system' | 'config' | 'distros' | 'storage' | 'wslc';
+};
+export type HealthReport = { at: number; items: HealthItem[] };
 export interface Bridge {
   discover(): Promise<Snapshot>;
   list(): Promise<Distro[]>;
   online(): Promise<Online[]>;
   machine(): Promise<Machine>;
   runtime(name: string): Promise<RuntimeInfo>;
+  disks(): Promise<DiskInfo[]>;
+  health(): Promise<HealthReport>;
   config(): Promise<ConfigState>;
   distroConfig(name: string): Promise<ConfigState>;
   configDocs(scope: 'global' | 'distro'): Promise<void>;
@@ -141,6 +191,14 @@ export interface Bridge {
   activity(): Promise<Activity | null>;
   onActivity(listener: (activity: Activity | null) => void): () => void;
   theme(dark: boolean): void;
+  copy(text: string): Promise<void>;
+  wslcStatus(): Promise<WslcStatus>;
+  wslcSettings(): Promise<ConfigState>;
+  wslcList(kind: ResourceKind): Promise<Resource[]>;
+  wslcView(request: WslcView): Promise<string>;
+  wslcRepairSettings(): Promise<ConfigState>;
+  wslcPick(kind: WslcPicker): Promise<string | undefined>;
+  wslcDocs(settings: boolean): Promise<void>;
 }
 declare global {
   interface Window {

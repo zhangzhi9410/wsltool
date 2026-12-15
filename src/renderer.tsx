@@ -5,6 +5,8 @@ import {
   Boxes,
   CheckCircle2,
   CircleAlert,
+  Container,
+  HardDrive,
   LoaderCircle,
   Monitor,
   Moon,
@@ -12,6 +14,7 @@ import {
   ServerCog,
   Settings,
   SlidersHorizontal,
+  Stethoscope,
   Sun,
   X,
   type LucideIcon,
@@ -35,7 +38,11 @@ import {
 import { Distros } from './ui/distros';
 import { Dialogs } from './ui/dialogs';
 import { Config } from './ui/config';
+import { Health } from './ui/health';
 import { Backups, Install, System } from './ui/pages';
+import { Storage } from './ui/storage';
+import { WslcPage } from './ui/wslc';
+import { taskLabel } from './wslc';
 import appIcon from './logo.svg';
 import './index.css';
 
@@ -44,6 +51,9 @@ const nav: [Page, LucideIcon, string][] = [
   ['install', PackagePlus, '添加发行版'],
   ['backup', Archive, '备份与恢复'],
   ['config', SlidersHorizontal, 'WSL 配置'],
+  ['storage', HardDrive, '磁盘与存储'],
+  ['wslc', Container, 'WSL 容器'],
+  ['health', Stethoscope, '诊断中心'],
   ['system', ServerCog, '系统维护'],
 ];
 const initial: Snapshot = {
@@ -63,7 +73,7 @@ function Progress({ a }: { a: Activity }) {
   }, []);
   const lines = a.output.trim().split(/[\r\n]/g);
   return (
-    <div className="progress">
+    <div className="progress" role="status" aria-live="polite">
       <LoaderCircle className="spin" />
       <strong>{a.label}</strong>
       <small className="truncate grow">{lines.at(-1)}</small>
@@ -184,20 +194,33 @@ function App() {
     if (activity) return;
     show(null);
     setActivity({
-      label: actionLabels[action.kind],
+      label:
+        action.kind === 'wslc'
+          ? taskLabel(action.task)
+          : actionLabels[action.kind],
       since: Date.now(),
       output: '',
     });
     try {
       notice(await window.desk.run(action));
       if ('revision' in action) setConfigVersion((version) => version + 1);
-      if (action.kind === 'install' || action.kind === 'import')
+      if (action.kind === 'importInPlace') go('distros');
+      else if (action.kind === 'install' || action.kind === 'import')
         go((current) => (current === 'install' ? 'distros' : current));
     } catch (e) {
       show({
         kind: 'error',
-        title: `${actionLabels[action.kind]}失败`,
-        name: 'name' in action ? action.name : undefined,
+        title: `${
+          action.kind === 'wslc'
+            ? taskLabel(action.task)
+            : actionLabels[action.kind]
+        }失败`,
+        name:
+          action.kind === 'wslc'
+            ? taskLabel(action.task)
+            : 'name' in action
+              ? action.name
+              : undefined,
         detail: message(e),
       });
     } finally {
@@ -278,6 +301,12 @@ function App() {
                 <System />
               ) : page === 'config' ? (
                 <Config initialName={configName} />
+              ) : page === 'storage' ? (
+                <Storage />
+              ) : page === 'wslc' ? (
+                <WslcPage />
+              ) : page === 'health' ? (
+                <Health />
               ) : (
                 <>
                   <Header title="应用设置" />
@@ -294,6 +323,7 @@ function App() {
                         <button
                           key={key}
                           className={mode === key ? 'active' : ''}
+                          aria-pressed={mode === key}
                           onClick={() => setMode(key)}
                         >
                           <Icon />

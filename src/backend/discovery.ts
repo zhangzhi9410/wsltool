@@ -13,6 +13,7 @@ type Registration = {
   uid?: number;
   version?: number;
   isDefault: boolean;
+  sparse?: boolean;
 };
 type Registry = {
   entries: Registration[];
@@ -31,10 +32,16 @@ const queryRegistry = String.raw`
   $entries = @(if ($root) { foreach ($id in $root.GetSubKeyNames()) {
     $k = $root.OpenSubKey($id)
     if ($k -and $k.GetValue('DistributionName')) {
+      $sparse = $false
+      try {
+        $vhdName = $k.GetValue('VhdFileName'); if (-not $vhdName) { $vhdName = 'ext4.vhdx' }
+        $sparse = [bool]([IO.File]::GetAttributes((Join-Path $k.GetValue('BasePath') $vhdName)) -band [IO.FileAttributes]::SparseFile)
+      } catch {}
       @{
         id = $id.Trim('{}').ToLowerInvariant(); name = $k.GetValue('DistributionName'); path = $k.GetValue('BasePath')
         uid = $k.GetValue('DefaultUid'); version = $k.GetValue('Version')
         isDefault = ($default -eq $id); vhd = $k.GetValue('VhdFileName')
+        sparse = $sparse
       }
     }
   } })
@@ -95,7 +102,12 @@ export async function localDirectory(path: string, drives: string[]) {
   let dir = location.slice(0, 3);
   for (const part of location.slice(3).split('\\').filter(Boolean)) {
     dir = win32.join(dir, part);
-    if (!(await lstat(dir)).isDirectory()) return;
+    try {
+      if (!(await lstat(dir)).isDirectory()) return;
+    } catch {
+      // The path disappeared, or the user cannot read it. Treat it as invalid.
+      return;
+    }
   }
   return dir;
 }
@@ -105,6 +117,7 @@ async function addMetadata(distro: Distro, reg: Registry): Promise<Distro> {
   if (!item) return distro;
   distro.registrationId = item.id;
   if (typeof item.uid === 'number') distro.uid = item.uid >>> 0;
+  if (typeof item.sparse === 'boolean') distro.sparse = item.sparse;
   const location = localPath(item.path, reg.drives);
   if (!location) return distro;
   distro.location = location;

@@ -29,6 +29,7 @@ import {
 import type {
   Action,
   Activity,
+  DiskInfo,
   Distro,
   Machine,
   Online,
@@ -40,6 +41,9 @@ export type Page =
   | 'install'
   | 'backup'
   | 'config'
+  | 'storage'
+  | 'health'
+  | 'wslc'
   | 'system'
   | 'settings';
 export type DialogSpec =
@@ -57,6 +61,9 @@ export type DialogSpec =
       kind: 'more' | 'move' | 'resize' | 'user' | 'unregister' | 'runtime';
       d: Distro;
     }
+  | { kind: 'sparse'; d: Distro }
+  | { kind: 'mount'; disk?: DiskInfo }
+  | { kind: 'importInPlace' }
   | { kind: 'export'; name?: string }
   | { kind: 'import' }
   | { kind: 'install'; item: Online }
@@ -150,7 +157,7 @@ export function CopyButton({ value }: { value: string }) {
       icon={ok ? Check : Copy}
       onClick={async () => {
         try {
-          await navigator.clipboard.writeText(value);
+          await window.desk.copy(value);
           set(true);
           setTimeout(() => set(false), 1600);
         } catch (e) {
@@ -193,7 +200,7 @@ export function Empty({
 }
 export function Loading({ text = '正在读取' }: { text?: string }) {
   return (
-    <div className="loading">
+    <div className="loading" role="status" aria-live="polite">
       <LoaderCircle className="spin" />
       {text}…
     </div>
@@ -228,6 +235,8 @@ export function Modal({
   button,
   disabled,
   danger,
+  close,
+  wide,
 }: {
   title: string;
   children: ReactNode;
@@ -235,9 +244,11 @@ export function Modal({
   button?: string;
   disabled?: boolean;
   danger?: boolean;
+  close?: () => void;
+  wide?: boolean;
 }) {
   const { show, activity } = useDesk();
-  const dismiss = () => show(null);
+  const dismiss = close ?? (() => show(null));
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const el = ref.current!;
@@ -247,6 +258,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
+      className={wide ? 'wide' : ''}
       aria-labelledby="modal-title"
       onCancel={dismiss}
       onClick={(e) => {

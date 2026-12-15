@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   ipcMain,
   shell,
@@ -11,8 +12,11 @@ import path from 'node:path';
 import { picker, checkedName } from './backend/commands';
 import { DistroConfigStore } from './backend/distro-config';
 import { discover, listDistros, listOnline } from './backend/discovery';
+import { healthReport } from './backend/health';
+import { listDisks } from './backend/mounts';
 import { Service } from './backend/service';
 import { runtime } from './backend/runtime';
+import { wslcPicker } from './wslc';
 
 const overlay = (dark = false) => ({
   color: dark ? '#181c20' : '#ffffff',
@@ -99,6 +103,8 @@ function createWindow() {
   handle('discover', discover);
   handle('list', () => listDistros());
   handle('runtime', (arg) => service.readLinux(() => runtime(arg)));
+  handle('disks', () => listDisks());
+  handle('health', () => healthReport());
   handle('online', listOnline);
   handle('machine', () => ({
     hostname: os.hostname(),
@@ -131,6 +137,62 @@ function createWindow() {
   handle('current', () => service.activity);
   handle('run', (arg) => service.execute(arg));
   handle('theme', (dark) => win.setTitleBarOverlay(overlay(dark === true)));
+  handle('copy', (text) => {
+    if (typeof text !== 'string' || text.length > 1_000_000)
+      throw new Error('无效的剪贴板内容。');
+    clipboard.writeText(text);
+  });
+  handle('wslc-status', () => service.wslc.status());
+  handle('wslc-settings', () => service.wslc.settings.read());
+  handle('wslc-repair-settings', () => service.wslc.repairSettings());
+  handle('wslc-list', (kind) => {
+    if (service.activity) throw new Error('请等待当前任务结束。');
+    return service.wslc.list(kind);
+  });
+  handle('wslc-view', (req) => {
+    if (service.activity) throw new Error('请等待当前任务结束。');
+    return service.wslc.view(req);
+  });
+  handle('wslc-docs', (settings) =>
+    shell.openExternal(
+      settings === true
+        ? 'https://learn.microsoft.com/en-us/windows/wsl/wsl-container-settings'
+        : 'https://learn.microsoft.com/en-us/windows/wsl/tutorials/wsl-containers',
+    ),
+  );
+  handle('wslc-pick', async (input) => {
+    const kind = wslcPicker.parse(input);
+    let file: string | undefined;
+    if (kind === 'tarOut') {
+      file = (
+        await dialog.showSaveDialog(win, {
+          title: '导出到新 TAR 文件',
+          defaultPath: `wslc-${Date.now()}.tar`,
+          filters: [{ name: 'TAR 归档', extensions: ['tar'] }],
+        })
+      ).filePath;
+    } else {
+      const options: OpenDialogOptions =
+        kind === 'tarIn'
+          ? {
+              title: '选择 TAR 归档',
+              properties: ['openFile'],
+              filters: [
+                {
+                  name: 'TAR 归档',
+                  extensions: ['tar', 'gz', 'tgz', 'xz', 'zst'],
+                },
+              ],
+            }
+          : {
+              title: kind === 'context' ? '选择镜像构建目录' : '选择挂载目录',
+              properties: ['openDirectory'],
+            };
+      file = (await dialog.showOpenDialog(win, options)).filePaths[0];
+    }
+    if (file) service.wslc.remember(kind, file);
+    return file;
+  });
   handle('pick', async (input) => {
     const req = picker.parse(input);
     let value: string | undefined;
@@ -143,6 +205,13 @@ function createWindow() {
         filters: [{ name: req.format.toUpperCase(), extensions: [ext] }],
       });
       value = r.filePath;
+    } else if (req.kind === 'disk') {
+      const r = await dialog.showOpenDialog(win, {
+        title: '选择虚拟磁盘',
+        properties: ['openFile'],
+        filters: [{ name: '虚拟磁盘', extensions: ['vhd', 'vhdx'] }],
+      });
+      value = r.filePaths[0];
     } else {
       const options: OpenDialogOptions =
         req.kind === 'folder'

@@ -6,6 +6,7 @@ export type ConfigState = {
   exists: boolean;
   path: string;
   backup: boolean;
+  emptyFile?: boolean;
 };
 
 export type ConfigScope = 'global' | 'distro';

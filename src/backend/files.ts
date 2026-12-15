@@ -8,7 +8,7 @@ import { wslPath } from './process';
 
 export class Selections {
   private readonly picked = new Map<string, string>();
-  remember(kind: 'folder' | 'archive' | 'output', path: string) {
+  remember(kind: 'folder' | 'archive' | 'output' | 'disk', path: string) {
     this.picked.set(kind, path);
   }
   private async local(dir: string) {
@@ -16,7 +16,9 @@ export class Selections {
       process.platform === 'win32' &&
       !(await localDirectory(dir, (await registry()).drives))
     )
-      throw new Error('请选择本地磁盘路径，不能使用映射盘或链接目录。');
+      throw new Error(
+        '请选择本地磁盘上可访问的路径，不能使用映射盘或链接目录。',
+      );
   }
 
   requirePicked(a: Action) {
@@ -24,8 +26,12 @@ export class Selections {
       throw new Error('请重新选择目标目录。');
     if (a.kind === 'import' && this.picked.get('archive') !== a.file)
       throw new Error('请重新选择备份文件。');
+    if (a.kind === 'importInPlace' && this.picked.get('archive') !== a.file)
+      throw new Error('请重新选择备份文件。');
     if (a.kind === 'export' && this.picked.get('output') !== a.file)
       throw new Error('请重新选择备份路径。');
+    if (a.kind === 'mountDisk' && a.vhd && this.picked.get('disk') !== a.disk)
+      throw new Error('请重新选择虚拟磁盘文件。');
   }
 
   async check(a: Action) {
@@ -40,7 +46,7 @@ export class Selections {
       )
         throw new Error('请选择本地磁盘上的空文件夹，避免覆盖已有数据。');
     }
-    if (a.kind === 'import') {
+    if (a.kind === 'import' || a.kind === 'importInPlace') {
       await this.local(dirname(a.file));
       const info = await lstat(a.file).catch(() => null);
       if (!info?.isFile() || !info.size)
@@ -53,6 +59,12 @@ export class Selections {
       });
       if (exists)
         throw new Error('目标文件已存在，请换一个文件名。不会覆盖已有备份。');
+    }
+    if (a.kind === 'mountDisk' && a.vhd) {
+      await this.local(dirname(a.disk));
+      const info = await lstat(a.disk).catch(() => null);
+      if (!info?.isFile() || !info.size)
+        throw new Error('虚拟磁盘文件不存在或为空，请重新选择。');
     }
   }
 }

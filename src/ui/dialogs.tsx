@@ -34,6 +34,11 @@ import {
   useDesk,
   type DialogSpec,
 } from './common';
+import {
+  ImportInPlaceDialog,
+  MountDialog,
+  SparseDialog,
+} from './storage-dialogs';
 
 function Runtime({ name }: { name: string }) {
   const [info, setInfo] = useState<RuntimeInfo>();
@@ -212,6 +217,12 @@ function More({ d }: { d: Distro }) {
               () => show({ kind: 'resize', d }),
               why('--resize'),
             )}
+            {entry(
+              HardDrive,
+              '稀疏磁盘设置',
+              () => show({ kind: 'sparse', d }),
+              why('--set-sparse'),
+            )}
           </>
         )}
         {entry(
@@ -345,6 +356,8 @@ export function Dialogs({ spec }: { spec: DialogSpec }) {
   const [file, setFile] = useState('');
   const [version, setVersion] = useState<Version>(2);
   const [web, setWeb] = useState(false);
+  const [vhdSize, setVhdSize] = useState('');
+  const [fixedVhd, setFixedVhd] = useState(false);
   const [format, setFormat] = useState<Format>('tar');
   const [name, setName] = useState(
     spec.kind === 'export' && spec.name
@@ -505,7 +518,11 @@ export function Dialogs({ spec }: { spec: DialogSpec }) {
         <Modal
           title={`安装 ${source}`}
           button="开始安装"
-          disabled={duplicate || (!!input && !valid)}
+          disabled={
+            duplicate ||
+            (!!input && !valid) ||
+            (!!vhdSize && !/^[1-9]\d{0,8}(?:GB|MB|TB)$/i.test(vhdSize))
+          }
           submit={() =>
             run({
               kind,
@@ -513,6 +530,9 @@ export function Dialogs({ spec }: { spec: DialogSpec }) {
               alias: input || undefined,
               folder: folder || undefined,
               web,
+              version,
+              ...(vhdSize ? { vhdSize } : {}),
+              ...(fixedVhd ? { fixedVhd } : {}),
             })
           }
         >
@@ -532,6 +552,39 @@ export function Dialogs({ spec }: { spec: DialogSpec }) {
               从网络下载，不使用 Microsoft Store
             </label>
           )}
+          {s.capabilities.includes('--vhd-size') && (
+            <label>
+              虚拟磁盘容量（可选）
+              <input
+                value={vhdSize}
+                onChange={(e) => setVhdSize(e.target.value)}
+                placeholder="例如 64GB"
+                autoComplete="off"
+              />
+            </label>
+          )}
+          {s.capabilities.includes('--fixed-vhd') && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={fixedVhd}
+                onChange={(e) => setFixedVhd(e.target.checked)}
+              />
+              创建固定大小的虚拟磁盘（--fixed-vhd）
+            </label>
+          )}
+          <label>
+            WSL 版本
+            <select
+              value={version}
+              onChange={(e) => setVersion(+e.target.value as Version)}
+            >
+              <option value={2}>WSL 2</option>
+              <option disabled={!supportsWsl1(s.status)} value={1}>
+                WSL 1
+              </option>
+            </select>
+          </label>
           <p>
             安装完成后不会自动启动。首次打开终端时，按发行版提示完成初始化。
           </p>
@@ -632,5 +685,11 @@ export function Dialogs({ spec }: { spec: DialogSpec }) {
         </Modal>
       );
     }
+    case 'mount':
+      return <MountDialog spec={spec} />;
+    case 'sparse':
+      return <SparseDialog d={spec.d} />;
+    case 'importInPlace':
+      return <ImportInPlaceDialog />;
   }
 }

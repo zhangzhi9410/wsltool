@@ -20,8 +20,10 @@ import {
 } from './discovery';
 import { exportSafely, Selections } from './files';
 import { runWsl, wslPath } from './process';
+import { Wslc } from './wslc';
+import { taskLabel } from '../wslc';
 
-async function terminal(args: string[]) {
+async function terminal(args: string[], program = wslPath) {
   const wt = path.join(
     process.env.LOCALAPPDATA || path.join(homedir(), 'AppData', 'Local'),
     'Microsoft',
@@ -31,7 +33,7 @@ async function terminal(args: string[]) {
   // WindowsApps aliases can be executable even when existsSync returns false.
   try {
     await new Promise<void>((resolve, reject) => {
-      const child = spawn(wt, ['-w', 'new', 'new-tab', wslPath, ...args], {
+      const child = spawn(wt, ['-w', 'new', 'new-tab', program, ...args], {
         stdio: 'ignore',
       });
       const timer = setTimeout(() => {
@@ -69,7 +71,7 @@ async function terminal(args: string[]) {
       timeout: 10000,
       env: {
         ...process.env,
-        DESK_WSL: wslPath,
+        DESK_WSL: program,
         DESK_ARGS: terminalArgumentLine(args),
       },
     },
@@ -107,6 +109,7 @@ async function start(name: string, s: CommandState) {
 export class Service {
   readonly config = new ConfigStore(homedir());
   readonly selections = new Selections();
+  readonly wslc = new Wslc();
   activity: Activity | null = null;
   private readonly reads = new Set<Promise<unknown>>();
   private longTaskSince?: number;
@@ -120,6 +123,16 @@ export class Service {
   ) {
     this.notify = notify;
     this.openFiles = openFiles;
+  }
+
+  // The renderer may be gone by the time a background operation reports
+  // progress. A broken listener must never leave activity stuck and lock the app.
+  private report(activity: Activity | null) {
+    try {
+      this.notify(activity);
+    } catch {
+      /* The window was closed while the task was running. */
+    }
   }
 
   get canLeaveTask() {
@@ -143,16 +156,17 @@ export class Service {
   async execute(input: unknown): Promise<string> {
     if (this.activity) throw new Error('请等待当前任务完成。');
     const a = parseAction(input);
-    const name = 'name' in a ? a.name : undefined;
+    const name =
+      a.kind === 'wslc' ? taskLabel(a.task) : 'name' in a ? a.name : undefined;
     const label = actionLabels[a.kind] + (name ? ` · ${name}` : '');
     this.activity = { label, since: Date.now(), output: '' };
-    this.notify(this.activity);
+    this.report(this.activity);
     let sent = 0;
     const onOutput = (text: string) => {
       if (!this.activity) return;
       this.activity.output = (this.activity.output + text).slice(-1024);
       if (Date.now() - sent > 120) {
-        this.notify(this.activity);
+        this.report(this.activity);
         sent = Date.now();
       }
     };
@@ -168,6 +182,10 @@ export class Service {
         if (a.kind === 'saveDistro') await store.save(a.changes, a.revision);
         else await store.restore(a.revision);
         return `${a.name} 的配置已写入。完全停止该发行版后，在下次启动时生效。`;
+      }
+      if (a.kind === 'wslc') {
+        this.longTaskSince = Date.now();
+        return await this.wslc.run(a.task, onOutput, terminal);
       }
       this.selections.requirePicked(a);
       let s: CommandState;
@@ -231,6 +249,10 @@ export class Service {
           'convert',
           'resize',
           'unregister',
+          'sparse',
+          'importInPlace',
+          'mountDisk',
+          'unmountDisk',
         ].includes(a.kind);
         if (long) this.longTaskSince = Date.now();
         await this.run(args, { timeout: long ? 0 : 30_000, onOutput });
@@ -241,13 +263,21 @@ export class Service {
     } finally {
       this.longTaskSince = undefined;
       if (
-        ['install', 'import', 'unregister', 'move', 'user', 'convert'].includes(
-          a.kind,
-        )
+        [
+          'install',
+          'import',
+          'unregister',
+          'move',
+          'user',
+          'convert',
+          'setDefault',
+          'sparse',
+          'importInPlace',
+        ].includes(a.kind)
       )
         invalidateRegistry();
       this.activity = null;
-      this.notify(null);
+      this.report(null);
     }
   }
 }
