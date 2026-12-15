@@ -148,12 +148,6 @@ export function parseAction(raw: unknown): Action {
   if (r.data.kind === 'unregister' && r.data.confirmation !== r.data.name)
     throw new Error('输入的名称不匹配，已取消注销。');
   if (
-    r.data.kind === 'wslc' &&
-    r.data.task.op === 'remove' &&
-    r.data.task.target !== r.data.task.confirmation
-  )
-    throw new Error('删除确认不匹配。');
-  if (
     (r.data.kind === 'restoreDistro' ||
       (r.data.kind === 'saveDistro' && r.data.changes['boot.command'])) &&
     !r.data.rootConfirmed

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FolderOpen, Plus, RefreshCw, X } from 'lucide-react';
 import {
+  confirmationText,
   resourceNames,
   taskNames,
   taskSchema,
@@ -429,7 +430,7 @@ export function WslcDialogs({
       {label}
     </label>
   );
-  const current = 'row' in s && s.row ? s.row.name || s.row.id : '';
+  const current = 'row' in s && s.row ? confirmationText(s.row) : '';
   const value = text.trim();
   switch (s.type) {
     case 'view':

@@ -230,6 +230,17 @@ test('删除前复查资源名称、ID 和运行状态，不传 force', async ()
   );
 });
 
+test('命名容器的删除确认使用容器名称，不被参数校验误拒', () => {
+  const task = {
+    op: 'remove',
+    resource: 'container',
+    target: 'abc',
+    id: 'abc',
+    confirmation: 'web',
+  } satisfies WslcTask;
+  assert.deepEqual(parseAction({ kind: 'wslc', task }), { kind: 'wslc', task });
+});
+
 test('归档和挂载路径须经原生选择，导出拒绝覆盖和半成品', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'desk-wslc-file-'));
   t.after(() => rm(dir, { recursive: true, force: true }));

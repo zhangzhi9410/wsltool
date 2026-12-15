@@ -8,6 +8,7 @@ import { WslcConfigStore } from './wslc-config';
 import { parseResources } from './wslc-lists';
 import { exportSafely } from './files';
 import {
+  confirmationText,
   resourceKind,
   viewSchema,
   type ResourceKind,
@@ -309,7 +310,7 @@ export class Wslc {
       const fresh = (await this.list(t.resource)).find(
         (row) => row.target === t.target && row.id === t.id,
       );
-      if (!fresh || t.confirmation !== (fresh.name || fresh.id))
+      if (!fresh || t.confirmation !== confirmationText(fresh))
         throw new Error('目标已变化或确认名称不符，请刷新后重试。');
       if (fresh.running) throw new Error('请先停止容器。');
     }

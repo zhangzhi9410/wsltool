@@ -20,6 +20,9 @@ export type Resource = {
   running: boolean;
   extra: string;
 };
+export function confirmationText(row: Pick<Resource, 'name' | 'id'>) {
+  return row.name || row.id;
+}
 export type WslcStatus = {
   version: string;
   sessions: string;

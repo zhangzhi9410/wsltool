@@ -8,7 +8,7 @@ import { FuseV1Options, FuseVersion } from '@electron/fuses';
 import checksums from 'electron/checksums.json' with { type: 'json' };
 
 const config: ForgeConfig = {
-  buildIdentifier: process.env.npm_package_version || '1.3.1',
+  buildIdentifier: process.env.npm_package_version || '1.3.2',
   packagerConfig: {
     asar: true,
     download: { checksums },
