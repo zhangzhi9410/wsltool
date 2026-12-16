@@ -66,6 +66,10 @@
   border-bottom: 1px solid var(--line);
   padding: 10px 0;
 }
+.wc-config-controls .invalid-summary {
+  color: var(--red);
+}
+.wc-config-controls small,
 .wc-config-controls button {
   flex-shrink: 0;
 }
@@ -106,15 +110,30 @@ dialog.wide {
   color: var(--text);
   border-radius: 6px;
 }
+.wc-output-tools .search {
+  width: 260px;
+  margin-left: 0;
+}
 .wc-output {
   max-height: 55vh;
   overflow: auto;
 }
+.wc-log-panel {
+  height: min(55vh, 90vh - 240px);
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--sub);
+}
+.wc-log-panel > * {
+  height: 100%;
+}
+.wc-log-panel .wc-output:focus-visible {
+  outline-offset: -2px;
+}
 .wc-settings-warning {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 14px;
   margin-bottom: 10px;
 }
 @media (max-width: 1060px) {

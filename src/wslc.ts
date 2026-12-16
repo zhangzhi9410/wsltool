@@ -134,7 +134,7 @@ export const taskSchema = z.discriminatedUnion('op', [
     revision: z.string().min(1),
   }),
   z.strictObject({
-    op: z.literal('restoreSettings'),
+    op: z.enum(['restoreSettings', 'repairSettings']),
     revision: z.string().min(1),
   }),
 ]);
@@ -160,6 +160,7 @@ export const taskNames: Record<WslcTask['op'], string> = {
   terminate: '终止默认会话',
   settings: '保存容器设置',
   restoreSettings: '恢复容器设置',
+  repairSettings: '修复空白容器设置文件',
 };
 
 export function taskLabel(t: WslcTask) {

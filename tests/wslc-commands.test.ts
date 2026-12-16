@@ -56,6 +56,31 @@ test('只读版本与会话探测不启动默认会话，失败能返回诊断',
   );
 });
 
+test('修复容器设置使用编辑时的版本，不启动 WSLC，也不覆盖后来写入的文件', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'desk-wslc-repair-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, 'settings.yaml');
+  await writeFile(file, '');
+  const store = new WslcConfigStore(dir);
+  const client = new Wslc(async () => {
+    throw new Error('Unexpected command');
+  }, store);
+  const task = {
+    op: 'repairSettings',
+    revision: (await store.read()).revision,
+  } satisfies WslcTask;
+  const action = { kind: 'wslc', task };
+  assert.deepEqual(parseAction(action), action);
+  assert.throws(() =>
+    parseAction({ ...action, task: { ...task, revision: '' } }),
+  );
+  await client.run(task, noop, noTerminal);
+  assert.equal((await store.read()).emptyFile, false);
+  await writeFile(file, 'session: {cpuCount: 2}');
+  await assert.rejects(client.run(task, noop, noTerminal), /刷新/);
+  assert.equal(await readFile(file, 'utf8'), 'session: {cpuCount: 2}');
+});
+
 test('资源查询仅用成功的 stdout，诊断输出不混入列表；拒绝任意命令', async () => {
   assert.deepEqual(listArgs('container'), [
     'container',
@@ -97,6 +122,13 @@ test('资源查询仅用成功的 stdout，诊断输出不混入列表；拒绝�
     }),
   );
   assert.throws(() => taskSchema.parse({ op: 'terminate', confirm: false }));
+});
+
+test('日志保留标准输出和错误输出，空日志不混入界面占位文字', async () => {
+  const request = { view: 'logs', target: 'web' };
+  const client = new Wslc(async () => ({ stdout: 'ready', stderr: 'warning' }));
+  assert.equal(await client.view(request), 'ready\nwarning');
+  assert.equal(await new Wslc(async () => empty).view(request), '');
 });
 
 test('容器参数隔离、只读挂载、限制、映射和命令，历史不含环境变量', async () => {

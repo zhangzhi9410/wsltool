@@ -448,6 +448,25 @@ header {
   padding: 0 8px 0 11px;
   color: var(--muted);
 }
+.search > label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+  cursor: text;
+}
+.search kbd {
+  font:
+    11px/17px 'Segoe UI',
+    sans-serif;
+  padding: 0 4px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  white-space: nowrap;
+  background: var(--sub);
+}
 .search:focus-within {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
@@ -699,6 +718,12 @@ dialog::backdrop {
   padding: 21px 24px 23px;
   overflow-wrap: anywhere;
 }
+.modal > .line > h2 {
+  min-width: 0;
+  max-height: 4.65em;
+  overflow: auto;
+  user-select: text;
+}
 .modal > .line .ico {
   margin-right: -8px;
 }
@@ -708,7 +733,7 @@ dialog::backdrop {
   gap: 15px;
   margin-top: 16px;
 }
-.modal label {
+.modal :where(label) {
   display: flex;
   flex-direction: column;
   gap: 6px;

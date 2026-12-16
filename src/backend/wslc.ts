@@ -131,7 +131,7 @@ export function viewArgs(req: WslcView) {
   }
 }
 
-type CommandTask = Exclude<WslcTask, { op: 'settings' | 'restoreSettings' }>;
+type CommandTask = Exclude<WslcTask, { revision: string }>;
 export function taskArgs(t: CommandTask): string[] {
   switch (t.op) {
     case 'run': {
@@ -271,20 +271,11 @@ export class Wslc {
     const result = await this.invoke(listArgs(kind));
     return parseResources(kind, result.stdout);
   }
-  async repairSettings() {
-    const state = await this.settings.read();
-    if (!state.emptyFile)
-      throw new Error('当前容器设置文件不是空文件，无需修复。');
-    return this.settings.repairEmpty(state.revision);
-  }
   async view(input: unknown) {
     const req = viewSchema.parse(input);
     const result = await this.invoke(viewArgs(req));
     if (req.view === 'logs')
-      return (
-        [result.stdout, result.stderr].filter(Boolean).join('\n') ||
-        '暂无日志。'
-      );
+      return [result.stdout, result.stderr].filter(Boolean).join('\n');
     if (!result.stdout) return result.stderr || '暂无数据。';
     try {
       return JSON.stringify(JSON.parse(result.stdout), null, 2);
@@ -297,7 +288,11 @@ export class Wslc {
     progress: (message: string) => void,
     terminal: (args: string[], exe: string) => Promise<void>,
   ) {
-    if (t.op === 'settings' || t.op === 'restoreSettings') {
+    if ('revision' in t) {
+      if (t.op === 'repairSettings') {
+        await this.settings.repairEmpty(t.revision);
+        return '已修复空白设置文件，容器将使用默认设置。';
+      }
       if (t.op === 'settings') await this.settings.save(t.changes, t.revision);
       else await this.settings.restore(t.revision);
       return '容器配置已写入。资源设置将在新会话启动时生效。';

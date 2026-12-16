@@ -32,7 +32,6 @@ const desk: Bridge = {
   wslcList: (kind) => ipcRenderer.invoke('desk:wslc-list', kind),
   wslcSettings: () => ipcRenderer.invoke('desk:wslc-settings'),
   wslcView: (req) => ipcRenderer.invoke('desk:wslc-view', req),
-  wslcRepairSettings: () => ipcRenderer.invoke('desk:wslc-repair-settings'),
   wslcPick: (kind) => ipcRenderer.invoke('desk:wslc-pick', kind),
   wslcDocs: (settings) => ipcRenderer.invoke('desk:wslc-docs', settings),
 };

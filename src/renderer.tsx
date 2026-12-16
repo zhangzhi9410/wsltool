@@ -125,6 +125,9 @@ function App() {
       err ? 8000 : 3500,
     );
   }
+  function dismissSuccess() {
+    if (toast && !toast.err) setToast(undefined);
+  }
   async function refresh(full = true) {
     const id = ++syncId.current;
     setSync(true);
@@ -191,13 +194,14 @@ function App() {
   }, [interval, syncing, activity, s.error, page]);
 
   async function run(action: Action) {
-    if (activity) return;
+    if (activity) return false;
     show(null);
+    const label =
+      action.kind === 'wslc'
+        ? taskLabel(action.task)
+        : actionLabels[action.kind];
     setActivity({
-      label:
-        action.kind === 'wslc'
-          ? taskLabel(action.task)
-          : actionLabels[action.kind],
+      label,
       since: Date.now(),
       output: '',
     });
@@ -207,25 +211,22 @@ function App() {
       if (action.kind === 'importInPlace') go('distros');
       else if (action.kind === 'install' || action.kind === 'import')
         go((current) => (current === 'install' ? 'distros' : current));
+      return true;
     } catch (e) {
       show({
         kind: 'error',
-        title: `${
-          action.kind === 'wslc'
-            ? taskLabel(action.task)
-            : actionLabels[action.kind]
-        }失败`,
-        name:
-          action.kind === 'wslc'
-            ? taskLabel(action.task)
-            : 'name' in action
-              ? action.name
-              : undefined,
+        title: `${label}失败`,
+        name: 'name' in action ? action.name : undefined,
         detail: message(e),
       });
+      return false;
     } finally {
       setActivity(null);
-      if (action.kind !== 'save' && action.kind !== 'restore')
+      if (
+        action.kind !== 'save' &&
+        action.kind !== 'restore' &&
+        action.kind !== 'wslc'
+      )
         await refresh(
           !!s.error ||
             ['setup', 'update', 'defaultVersion'].includes(action.kind),
@@ -258,7 +259,11 @@ function App() {
         <img src={appIcon} alt="" />
         WSL Desk
       </div>
-      <div className="workspace">
+      <div
+        className="workspace"
+        onClickCapture={dismissSuccess}
+        onInputCapture={dismissSuccess}
+      >
         <aside>
           <nav>
             {nav.map(([key, Icon, title], i) => (
@@ -278,6 +283,7 @@ function App() {
           <div className="bottom">
             <button
               className={page === 'settings' ? 'selected' : ''}
+              aria-current={page === 'settings' ? 'page' : undefined}
               onClick={() => navigate('settings')}
             >
               <Settings />

@@ -210,11 +210,15 @@ export class WslcConfigStore {
       await rename(from, to);
       staged.delete(from);
     };
+    // Never replace a usable backup with a zero-byte settings file.
+    const keepBackup = before.current?.length === 0 && !!before.backup?.length;
     try {
       await stage(pending, next);
-      if (before.current) await stage(previous, before.current);
+      if (before.current && !keepBackup) await stage(previous, before.current);
       await this.snapshot(before.revision);
-      if (before.current) {
+      if (keepBackup) {
+        await replace(pending, this.path);
+      } else if (before.current) {
         await replace(previous, this.backupPath);
         try {
           if (!(await load(this.path))?.equals(before.current))

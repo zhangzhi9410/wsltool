@@ -79,7 +79,7 @@ type Context = {
   show: (modal: DialogSpec | null) => void;
   notice: (message: string, err?: boolean) => void;
   setDirty: (value: boolean) => void;
-  run: (action: Action) => Promise<void>;
+  run: (action: Action) => Promise<boolean>;
   refresh: () => Promise<void>;
   syncing: boolean;
   confirm: (action: Action, text: string, danger?: boolean) => void;
@@ -148,18 +148,31 @@ export function IconBtn({
     </button>
   );
 }
-export function CopyButton({ value }: { value: string }) {
+export function CopyButton({
+  value,
+  title = '复制',
+}: {
+  value: string;
+  title?: string;
+}) {
   const [ok, set] = useState(false);
+  const timer = useRef<number>(0);
   const { notice } = useDesk();
+  useEffect(() => {
+    set(false);
+    return () => clearTimeout(timer.current);
+  }, [value]);
   return (
     <IconBtn
-      title={ok ? '已复制' : '复制'}
+      title={ok ? '已复制' : title}
       icon={ok ? Check : Copy}
+      disabled={!value}
       onClick={async () => {
         try {
           await window.desk.copy(value);
           set(true);
-          setTimeout(() => set(false), 1600);
+          clearTimeout(timer.current);
+          timer.current = window.setTimeout(() => set(false), 1600);
         } catch (e) {
           notice(message(e), true);
         }
@@ -215,17 +228,60 @@ export function SearchBox({
   set: (v: string) => void;
   placeholder?: string;
 }) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    function find(e: KeyboardEvent) {
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        !e.ctrlKey ||
+        e.altKey ||
+        e.shiftKey ||
+        e.key.toLowerCase() !== 'f'
+      )
+        return;
+      const el = input.current;
+      // A modal may have its own search box over the page's search box.
+      if (
+        !el ||
+        el.closest('dialog') !== document.querySelector('dialog[open]')
+      )
+        return;
+      e.preventDefault();
+      el.focus();
+      el.select();
+    }
+    window.addEventListener('keydown', find);
+    return () => window.removeEventListener('keydown', find);
+  }, []);
+  function clear() {
+    set('');
+    input.current?.focus();
+  }
   return (
-    <label className="search">
-      <Search />
-      <input
-        placeholder={placeholder}
-        aria-label={placeholder}
-        value={value}
-        onChange={(e) => set(e.target.value)}
-      />
-      {value && <IconBtn icon={X} title="清空" onClick={() => set('')} />}
-    </label>
+    <div className="search">
+      <label>
+        <Search />
+        <input
+          ref={input}
+          placeholder={placeholder}
+          aria-label={placeholder}
+          aria-keyshortcuts="Control+F"
+          autoComplete="off"
+          spellCheck={false}
+          value={value}
+          onChange={(e) => set(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && value && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              clear();
+            }
+          }}
+        />
+        {!value && <kbd aria-hidden="true">Ctrl+F</kbd>}
+      </label>
+      {value && <IconBtn icon={X} title="清空" onClick={clear} />}
+    </div>
   );
 }
 export function Modal({

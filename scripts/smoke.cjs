@@ -9,7 +9,7 @@ if (!process.versions.electron) {
   );
   process.exit(child.status ?? 1);
 }
-const { app, ipcMain } = require('electron');
+const { app, ipcMain, clipboard } = require('electron');
 const { mkdirSync, mkdtempSync, writeFileSync } = require('node:fs');
 const path = require('node:path');
 const { tmpdir } = require('node:os');
@@ -29,6 +29,71 @@ let simulatedChanges = {};
 let failSave = false;
 let simulatedState = 'running';
 let fullRefreshes = 0;
+let copied = '';
+clipboard.writeText = (text) => {
+  copied = text;
+};
+let settingsRevision = 0;
+let settings = {};
+let backup;
+let logReads = 0;
+const logLines = [
+  'ERROR: retry',
+  ...Array.from({ length: 60 }, (_, i) => 'info ' + i),
+  'error: timeout',
+];
+function containerRequest(channel, arg) {
+  switch (channel) {
+    case 'desk:wslc-status':
+      return {
+        version: '3.0.5',
+        sessions: '',
+        warning: settingsRevision ? undefined : '空文件',
+      };
+    case 'desk:wslc-settings':
+      return {
+        values: settings,
+        path: 'C:\\Users\\Test\\AppData\\Local\\wslc\\settings.yaml',
+        revision: 'test-' + settingsRevision,
+        exists: true,
+        emptyFile: !settingsRevision,
+        backup: !!backup,
+      };
+    case 'desk:run': {
+      const task = arg.task;
+      assert.equal(task.revision, 'test-' + settingsRevision);
+      if (failSave) throw new Error('模拟容器配置写入失败');
+      if (task.op === 'restoreSettings')
+        [settings, backup] = [backup, settings];
+      else if (task.op === 'settings') {
+        backup = settings;
+        settings = { ...settings, ...task.changes };
+      } else assert.equal(task.op, 'repairSettings');
+      settingsRevision++;
+      return '模拟写入成功';
+    }
+    case 'desk:wslc-list':
+      assert.equal(arg, 'container');
+      return [
+        {
+          kind: 'container',
+          name: 'test-web',
+          id: 'abc',
+          target: 'abc',
+          detail: 'nginx:latest',
+          status: 'Up 2 minutes',
+          running: true,
+          extra: '8080:80/tcp',
+        },
+      ];
+    case 'desk:wslc-view':
+      assert.deepEqual(arg, { view: 'logs', target: 'abc' });
+      logReads++;
+      return logReads === 3 ? '' : logLines.join('\n');
+    default:
+      throw new Error('Unexpected WSLC request');
+  }
+}
 const testDistros = () => [
   {
     name: 'Test-Linux',
@@ -40,6 +105,12 @@ const testDistros = () => [
 ];
 ipcMain.handle = (channel, invoke) =>
   handle(channel, async (...args) => {
+    if (
+      simulated &&
+      (channel.startsWith('desk:wslc-') ||
+        (channel === 'desk:run' && args[1].kind === 'wslc'))
+    )
+      return containerRequest(channel, args[1]);
     if (simulated && channel === 'desk:run' && args[1].kind === 'saveDistro') {
       assert.equal(args[1].name, 'Test-Linux');
       assert.equal(args[1].revision, 'test-only');
@@ -60,6 +131,9 @@ ipcMain.handle = (channel, invoke) =>
         'desk:run',
         'desk:pick',
         'desk:runtime',
+        'desk:wslc-view',
+        'desk:wslc-list',
+        'desk:wslc-pick',
         'desk:configDocs',
         'desk:configPath',
       ].includes(channel)
@@ -148,6 +222,7 @@ async function run(win) {
   }
   await visible('.statusbar .grow + span');
   await js("window.desk.copy('WSL Desk smoke')");
+  assert.equal(copied, 'WSL Desk smoke');
   await capture('home');
   await click('nav button:nth-child(5)');
   await visible('.storage-note');
@@ -356,7 +431,104 @@ async function run(win) {
   await visible('.config-path select:enabled');
   assert.equal(simulatedChanges['boot.command'], 'echo "unsaved; draft"');
   assert.equal(distroReads, 3);
+  win.setSize(930, 610);
+  await click('nav button:nth-child(6)');
+  await visible('.wc-disconnected');
+  await click('[data-tab="settings"]');
+  const memory = '[data-option="session.memorySize"] input';
+  const save = '.wc-config-controls button.primary';
+  const submitSettings = async () => {
+    await visible(save + ':enabled');
+    await click(save);
+    await visible('dialog .config-review');
+    await click('dialog button.primary');
+  };
+  await visible('.wc-settings-warning button:enabled');
+  await fill(memory, '512KB');
+  await visible('.wc-settings-warning button:disabled');
+  await visible(save + ':disabled');
+  await click('.invalid-summary');
+  await visible(memory + ':focus');
+  await capture('wslc-invalid');
+  await click('.wc-config-controls .link:not(.invalid-summary)');
+  await visible('.wc-settings-warning button:enabled');
+  await click('.wc-settings-warning button');
+  await visible('.wc-settings:not(:has(.warning)) .config-row');
+  assert.equal(settingsRevision, 1);
+  await fill(memory, '2GB');
+  await submitSettings();
+  await visible(memory + '[value="2GB"]');
+  await visible('[data-tab="container"]:enabled');
+  await visible(save + ':disabled');
+  assert.equal(settingsRevision, 2);
+  await fill(memory, '3GB');
+  failSave = true;
+  await submitSettings();
+  await visible('dialog pre');
+  assert.match(
+    await js('document.querySelector("dialog pre").textContent'),
+    /模拟容器配置写入失败/,
+  );
+  await click('dialog .ico');
+  await visible(memory + '[value="3GB"]');
+  await visible('[data-tab="container"]:disabled');
+  failSave = false;
+  await submitSettings();
+  await visible('.wc-config-controls button:not(.ico,.link,.primary):enabled');
+  assert.equal(settingsRevision, 3);
+  await click('.wc-config-controls button:not(.ico,.link,.primary)');
+  await visible('dialog button.primary');
+  await click('dialog button.primary');
+  await visible(memory + '[value="2GB"]');
+  assert.equal(settingsRevision, 4);
+  await click('[data-tab="container"]');
+  await visible('.wc-disconnected .primary');
+  await click('.wc-disconnected .primary');
+  await visible('.wc-row');
+  const key = (key, ctrlKey = false) =>
+    js(
+      `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', ctrlKey: ${ctrlKey}, bubbles: true, cancelable: true }))`,
+    );
+  await key('f', true);
+  await visible('.wc-tools input:focus');
+  await fill('.wc-tools input', 'web');
+  await click('[aria-label="最近 200 行日志"]');
+  await visible('dialog .wc-output');
+  assert.equal(
+    await js('document.querySelector(".wc-output").scrollTop > 0'),
+    true,
+  );
+  await key('f', true);
+  await visible('dialog .search input:focus');
+  await fill('dialog .search input', 'ERROR');
+  await visible('[aria-label="复制匹配行"]:enabled');
+  await click('[aria-label="刷新内容"]');
+  await visible('dialog .wc-output');
+  assert.equal(logReads, 2);
+  await capture('wslc-logs');
+  await click('[aria-label="复制匹配行"]');
+  await visible('dialog [aria-label="已复制"]');
+  assert.equal(copied, 'ERROR: retry\nerror: timeout');
+  await key('f', true);
+  assert.equal(await key('Escape'), false);
+  await visible('dialog .search input:focus[value=""]');
+  await fill('dialog .search input', 'absent');
+  await visible('.wc-log-panel .empty button');
+  await visible('dialog [aria-label="复制匹配行"]:disabled');
+  await click('.wc-log-panel .empty button');
+  await visible('.wc-log-panel pre');
+  await click('[aria-label="刷新内容"]');
+  await visible('.wc-log-panel .empty');
+  await visible('dialog [aria-label="复制全部内容"]:disabled');
+  assert.equal(
+    await js('document.querySelector(".wc-log-panel").innerText'),
+    '暂无日志',
+  );
+  await click('dialog .ico');
+  await visible('.wc-tools input[value="web"]');
+  await click('.wc-tools [aria-label="清空"]');
+  await visible('.wc-tools input:focus[value=""]');
   console.log(
-    'PASS: packaged desktop, read-only IPC, navigation, size, dark mode, empty confirmation, unchanged distributions',
+    'PASS: packaged desktop, read-only IPC, navigation, size, dark mode, container settings, log filtering, unchanged distributions',
   );
 }

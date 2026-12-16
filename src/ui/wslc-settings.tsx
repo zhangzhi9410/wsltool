@@ -1,27 +1,27 @@
 import { useEffect, useState } from 'react';
-import { FileSliders, Save, Undo2, X } from 'lucide-react';
+import { FileSliders, RefreshCw, Save, Undo2, X } from 'lucide-react';
+import type { WslcTask } from '../wslc';
 import { WSLC_FIELDS, validateWslc } from '../wslc-fields';
 import type { ConfigState, ConfigValues } from '../config-fields';
 import { ConfigRow } from './config-row';
 import { CopyButton, Empty, Loading, message, Modal, useDesk } from './common';
 
 export function WslcSettings({
-  epoch,
+  submit,
+  retry,
   onDirty,
 }: {
-  epoch: number;
+  submit: (task: Extract<WslcTask, { revision: string }>) => void;
+  retry: () => void;
   onDirty: (v: boolean) => void;
 }) {
-  const { activity, run, setDirty, machine } = useDesk();
+  const { activity, setDirty, machine } = useDesk();
   const [state, setState] = useState<ConfigState>();
   const [values, set] = useState<ConfigValues>({});
   const [error, fail] = useState('');
-  const [repairError, setRepairError] = useState('');
   const [confirm, prompt] = useState<'settings' | 'restoreSettings'>();
   useEffect(() => {
     let live = true;
-    fail('');
-    setState(undefined);
     window.desk.wslcSettings().then(
       (data) => {
         if (live) {
@@ -36,7 +36,7 @@ export function WslcSettings({
     return () => {
       live = false;
     };
-  }, [epoch]);
+  }, []);
   const changes = Object.fromEntries(
     Object.entries(values).filter(([k, v]) => v !== (state?.values[k] ?? '')),
   );
@@ -59,7 +59,16 @@ export function WslcSettings({
   }
   if (machine && Number(changes['session.cpuCount']) > machine.cores)
     problems['session.cpuCount'] = `本机仅有 ${machine.cores} 个逻辑处理器。`;
-  if (error) return <Empty icon={FileSliders} text={error} />;
+  const invalid = Object.keys(problems);
+  if (error)
+    return (
+      <Empty icon={FileSliders} text={error}>
+        <button onClick={retry} disabled={!!activity}>
+          <RefreshCw />
+          重新读取
+        </button>
+      </Empty>
+    );
   if (!state) return <Loading />;
   const entries = Object.entries(WSLC_FIELDS);
   const groups = Array.from(new Set(entries.map(([, f]) => f.group)));
@@ -67,23 +76,20 @@ export function WslcSettings({
     <div className="wc-settings">
       {state.emptyFile && (
         <div className="warning wc-settings-warning">
-          容器设置文件是空文件（0 字节）。wslc 会把它当作无效 YAML
-          并显示警告，当前使用内置默认值。
+          <span className="grow">
+            settings.yaml 是空文件，WSLC 会提示 YAML 无效。
+            {count
+              ? '保存更改即可修复。'
+              : '可以写入空映射，继续使用默认设置。'}
+          </span>
           <button
-            onClick={async () => {
-              try {
-                setRepairError('');
-                const next = await window.desk.wslcRepairSettings();
-                setState(next);
-                set(next.values);
-              } catch (e) {
-                setRepairError(message(e));
-              }
-            }}
+            disabled={!!activity || !!count}
+            onClick={() =>
+              submit({ op: 'repairSettings', revision: state.revision })
+            }
           >
-            修复为合法空映射
+            修复空文件
           </button>
-          {repairError && <small className="red">{repairError}</small>}
         </div>
       )}
       <div className="line wc-config-controls">
@@ -91,7 +97,19 @@ export function WslcSettings({
           {state.path}
         </code>
         <CopyButton value={state.path} />
+        {!state.exists && <small>尚未创建</small>}
         <div className="grow" />
+        {!!invalid.length && (
+          <button
+            className="link small invalid-summary"
+            disabled={!!activity}
+            onClick={() =>
+              document.getElementById('field-' + invalid[0])?.focus()
+            }
+          >
+            有 {invalid.length} 项需要修正，查看首项
+          </button>
+        )}
         {!!count && (
           <button
             className="link"
@@ -111,7 +129,7 @@ export function WslcSettings({
         </button>
         <button
           className="primary"
-          disabled={!count || !!activity || !!Object.keys(problems).length}
+          disabled={!count || !!activity || !!invalid.length}
           onClick={() => prompt('settings')}
         >
           <Save />
@@ -142,16 +160,14 @@ export function WslcSettings({
         <Modal
           close={() => prompt(undefined)}
           title={confirm === 'settings' ? '核对容器设置' : '恢复容器设置'}
-          button="确认"
+          button={confirm === 'settings' ? '确认保存' : '确认恢复'}
           submit={() => {
             prompt(undefined);
-            void run({
-              kind: 'wslc',
-              task:
-                confirm === 'settings'
-                  ? { op: confirm, revision: state.revision, changes }
-                  : { op: confirm, revision: state.revision },
-            });
+            submit(
+              confirm === 'settings'
+                ? { op: confirm, revision: state.revision, changes }
+                : { op: confirm, revision: state.revision },
+            );
           }}
         >
           {confirm === 'settings' && (
@@ -159,6 +175,7 @@ export function WslcSettings({
               {Object.entries(changes).map(([k, v]) => (
                 <div key={k}>
                   <strong>{WSLC_FIELDS[k].label}</strong>
+                  <code>{k}</code>
                   <div>
                     <span>{state.values[k] || '默认'}</span> →{' '}
                     <b>{v || '默认'}</b>
@@ -177,7 +194,7 @@ export function WslcSettings({
             <p className="warning">新发布的端口将默认监听所有网络接口。</p>
           )}
           <p>
-            {state.exists ? '当前文件将自动备份。' : ''}
+            {state.exists && !state.emptyFile && '当前文件将自动备份。'}
             默认绑定地址和凭据存储在下一条命令生效，其余设置在下次会话启动时生效。当前会话不会被强制终止。
           </p>
         </Modal>

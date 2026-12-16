@@ -60,7 +60,7 @@ function createWindow() {
       buttons: ['继续编辑', '放弃并退出'],
       defaultId: 0,
       cancelId: 0,
-      message: 'WSL 配置还有未保存的更改。',
+      message: '还有未保存的设置，确定要退出吗？',
     });
     if (choice === 1) event.preventDefault();
   });
@@ -144,7 +144,6 @@ function createWindow() {
   });
   handle('wslc-status', () => service.wslc.status());
   handle('wslc-settings', () => service.wslc.settings.read());
-  handle('wslc-repair-settings', () => service.wslc.repairSettings());
   handle('wslc-list', (kind) => {
     if (service.activity) throw new Error('请等待当前任务结束。');
     return service.wslc.list(kind);

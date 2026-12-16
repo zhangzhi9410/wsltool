@@ -196,7 +196,6 @@ export interface Bridge {
   wslcSettings(): Promise<ConfigState>;
   wslcList(kind: ResourceKind): Promise<Resource[]>;
   wslcView(request: WslcView): Promise<string>;
-  wslcRepairSettings(): Promise<ConfigState>;
   wslcPick(kind: WslcPicker): Promise<string | undefined>;
   wslcDocs(settings: boolean): Promise<void>;
 }

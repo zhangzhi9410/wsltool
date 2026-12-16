@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FolderOpen, Plus, RefreshCw, X } from 'lucide-react';
 import {
   confirmationText,
@@ -10,7 +10,14 @@ import {
   type WslcTask,
   type WslcView,
 } from '../wslc';
-import { CopyButton, IconBtn, Loading, message, Modal } from './common';
+import {
+  CopyButton,
+  IconBtn,
+  Loading,
+  message,
+  Modal,
+  SearchBox,
+} from './common';
 
 type SimpleDialog =
   | 'pull'
@@ -43,12 +50,28 @@ function View({
   title: string;
   close: () => void;
 }) {
-  const [data, set] = useState('');
+  const [data, set] = useState<string>();
   const [error, fail] = useState('');
   const [epoch, reload] = useState(0);
+  const [query, search] = useState('');
+  const output = useRef<HTMLPreElement>(null);
+  const logs = request.view === 'logs';
+  const term = query.trim().toLowerCase();
+  const { visible, count } = useMemo(() => {
+    if (!term || !data) return { visible: data || '', count: 0 };
+    const matches = data
+      .split('\n')
+      .filter((line) => line.toLowerCase().includes(term));
+    return { visible: matches.join('\n'), count: matches.length };
+  }, [term, data]);
+  const loading = !error && data === undefined;
+  useLayoutEffect(() => {
+    const el = output.current;
+    if (el) el.scrollTop = logs && !term ? el.scrollHeight : 0;
+  }, [logs, data, term]);
   useEffect(() => {
     let live = true;
-    set('');
+    set(undefined);
     fail('');
     window.desk.wslcView(request).then(
       (value) => {
@@ -64,23 +87,46 @@ function View({
   }, [request, epoch]);
   return (
     <Modal wide title={title} close={close}>
-      <div className="line">
-        <small className="grow">输出可能包含敏感信息，仅在此窗口显示。</small>
-        {data && <CopyButton value={data} />}
+      <div className="line wc-output-tools">
+        {logs ? (
+          <>
+            <SearchBox value={query} set={search} placeholder="筛选日志行" />
+            <small className="grow" role="status">
+              {data && (term ? `匹配 ${count} 行` : '最近 200 行')}
+            </small>
+          </>
+        ) : (
+          <small className="grow">输出可能包含敏感信息，请谨慎分享。</small>
+        )}
+        <CopyButton
+          value={error || visible}
+          title={error ? '复制错误信息' : term ? '复制匹配行' : '复制全部内容'}
+        />
         <IconBtn
           title="刷新内容"
-          disabled={!error && !data}
+          disabled={loading}
+          spin={loading}
           icon={RefreshCw}
           onClick={() => reload((n) => n + 1)}
         />
       </div>
-      {error ? (
-        <p className="warning">{error}</p>
-      ) : data ? (
-        <pre className="wc-output">{data}</pre>
-      ) : (
-        <Loading />
-      )}
+      <div className={logs ? 'wc-log-panel' : undefined}>
+        {error ? (
+          <p className="warning">{error}</p>
+        ) : loading ? (
+          <Loading />
+        ) : visible ? (
+          <pre className="wc-output" tabIndex={0} ref={output}>
+            {visible}
+          </pre>
+        ) : (
+          <div className="empty" role="status">
+            {data ? '没有匹配的日志行' : '暂无日志'}
+            {data && <button onClick={() => search('')}>清除筛选</button>}
+          </div>
+        )}
+      </div>
+      {logs && <small>日志可能包含敏感信息，请谨慎分享。</small>}
     </Modal>
   );
 }

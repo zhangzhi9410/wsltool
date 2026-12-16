@@ -235,10 +235,12 @@ function Listing({
   kind,
   open,
   epoch,
+  retry,
 }: {
   kind: ResourceKind;
   open: Open;
   epoch: number;
+  retry: () => void;
 }) {
   const { activity } = useDesk();
   const [rows, setRows] = useState<Resource[]>([]);
@@ -267,11 +269,12 @@ function Listing({
     };
   }, [kind, epoch]);
   const busy = loading || !!activity;
+  const query = q.trim().toLowerCase();
   const found = rows.filter((r) =>
     [r.name, r.id, r.detail, r.status, r.extra]
       .join(' ')
       .toLowerCase()
-      .includes(q.trim().toLowerCase()),
+      .includes(query),
   );
   return (
     <>
@@ -339,11 +342,18 @@ function Listing({
       {loading ? (
         <Loading />
       ) : error ? (
-        <p className="warning">{error}</p>
+        <div className="warning line split" role="alert">
+          <span className="grow">{error}</span>
+          <button disabled={busy} onClick={retry}>
+            <RefreshCw />
+            重试
+          </button>
+        </div>
       ) : (
         <div className="table">
           <div className="wc-heading">
             {resourceNames[kind]} · {found.length}
+            {query && ` / ${rows.length}`}
             {kind === 'container' &&
               `　运行中 ${found.filter((r) => r.running).length}`}
           </div>
@@ -358,9 +368,11 @@ function Listing({
             ))
           ) : (
             <Empty
-              icon={q ? SearchX : icons[kind]}
-              text={q ? '没有匹配项' : `暂无${resourceNames[kind]}`}
-            />
+              icon={query ? SearchX : icons[kind]}
+              text={query ? '没有匹配项' : `暂无${resourceNames[kind]}`}
+            >
+              {query && <button onClick={() => search('')}>清除筛选</button>}
+            </Empty>
           )}
         </div>
       )}
@@ -404,8 +416,9 @@ export function WslcPage() {
   async function execute(task: WslcTask) {
     open(null);
     if (task.op === 'terminate') connect(false);
-    await run({ kind: 'wslc', task });
-    refresh();
+    const success = await run({ kind: 'wslc', task });
+    // A failed write must leave the draft and its original revision intact.
+    if (success || !('revision' in task)) refresh();
   }
   const settings = tab === 'settings';
   const sessions =
@@ -440,7 +453,7 @@ export function WslcPage() {
           {(Object.keys(tabs) as Tab[]).map((key) => (
             <button
               key={key}
-              disabled={dirty || !!activity}
+              disabled={(dirty || !!activity) && tab !== key}
               data-tab={key}
               aria-pressed={tab === key}
               className={tab === key ? 'active' : ''}
@@ -465,11 +478,18 @@ export function WslcPage() {
       {status?.warning && tab !== 'settings' && (
         <p className="warning">
           {status.warning}
-          <button onClick={() => select('settings')}>打开容器设置</button>
+          <button disabled={!!activity} onClick={() => select('settings')}>
+            打开容器设置
+          </button>
         </p>
       )}
       {settings ? (
-        <WslcSettings onDirty={setDirty} epoch={epoch} />
+        <WslcSettings
+          key={epoch}
+          onDirty={setDirty}
+          submit={execute}
+          retry={refresh}
+        />
       ) : !status ? (
         <Loading />
       ) : !status.version ? (
@@ -480,7 +500,7 @@ export function WslcPage() {
         <>
           <div className="line split section-title">
             <h2>活动会话</h2>
-            <CopyButton value={status.sessions} />
+            <CopyButton value={status.error || sessions} />
           </div>
           {status.error ? (
             <p className="warning">{status.error}</p>
@@ -536,7 +556,13 @@ export function WslcPage() {
           </Empty>
         </div>
       ) : (
-        <Listing key={tab} kind={tab} open={open} epoch={epoch} />
+        <Listing
+          key={tab}
+          kind={tab}
+          open={open}
+          epoch={epoch}
+          retry={refresh}
+        />
       )}
       {dialog && (
         <WslcDialogs spec={dialog} close={() => open(null)} submit={execute} />

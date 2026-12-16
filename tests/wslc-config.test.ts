@@ -222,6 +222,25 @@ test('拒绝过期配置、损坏的备份及同时提交同一版本', async (t
   ]);
 });
 
+test('修复或直接保存空设置时保留已有的非空备份，并检查备份版本', async (t) => {
+  for (const repair of [true, false]) {
+    const { store, path, backup } = await fixture(t, '');
+    const initial = await store.read();
+    const previous = 'session: {cpuCount: 3}\n';
+    await writeFile(backup, previous);
+    await assert.rejects(store.repairEmpty(initial.revision), /刷新/);
+    assert.equal(await readFile(path, 'utf8'), '');
+    const before = await store.read();
+    const saved = repair
+      ? await store.repairEmpty(before.revision)
+      : await store.save({ 'session.cpuCount': '2' }, before.revision);
+    assert.equal(saved.emptyFile, false);
+    assert.equal(await readFile(backup, 'utf8'), previous);
+    const restored = await store.restore(saved.revision);
+    assert.equal(restored.values['session.cpuCount'], '3');
+  }
+});
+
 test('0 字节的 settings.yaml 被标记为无效并可修复为合法 YAML 映射', async (t) => {
   const { store, path, backup } = await fixture(t, '');
   const before = await store.read();

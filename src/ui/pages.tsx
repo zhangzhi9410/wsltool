@@ -45,8 +45,9 @@ export function Install() {
   useEffect(() => {
     if (!catalog.length) void load();
   }, []);
+  const query = q.trim().toLowerCase();
   const matching = items.filter((i) =>
-    `${i.name} ${i.label}`.toLowerCase().includes(q.trim().toLowerCase()),
+    `${i.name} ${i.label}`.toLowerCase().includes(query),
   );
   return (
     <>
@@ -58,7 +59,11 @@ export function Install() {
       </Header>
       <div className="toolbar">
         <h2>在线安装</h2>
-        <small>{items.length || ''}</small>
+        <small>
+          {query && items.length
+            ? `${matching.length} / ${items.length}`
+            : items.length || ''}
+        </small>
         <SearchBox value={q} set={setQ} />
         <IconBtn
           icon={RefreshCw}
@@ -74,6 +79,7 @@ export function Install() {
       ) : !matching.length ? (
         <Empty icon={SearchX} text={error ? '无法加载列表' : '没有匹配项'}>
           {error && <button onClick={load}>重试</button>}
+          {query && <button onClick={() => setQ('')}>清除筛选</button>}
         </Empty>
       ) : (
         <div className="catalog">

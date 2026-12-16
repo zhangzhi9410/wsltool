@@ -137,7 +137,8 @@ function Row({ d, expand }: { d: Distro; expand: boolean }) {
               </button>
             )}
             <button
-              disabled={busy}
+              disabled={busy || running}
+              title={running ? '请先停止发行版再导出备份' : undefined}
               onClick={() => show({ kind: 'export', name })}
             >
               <Archive />
@@ -174,7 +175,11 @@ function Row({ d, expand }: { d: Distro; expand: boolean }) {
               <SquareTerminal />
               Root 终端
             </button>
-            <button className="link" onClick={() => show({ kind: 'more', d })}>
+            <button
+              className="link"
+              disabled={busy}
+              onClick={() => show({ kind: 'more', d })}
+            >
               管理发行版
               <ChevronRight />
             </button>
